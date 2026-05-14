@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+*.log
+npm-debug.log*
+
+# Never commit real secrets
+.env
+.env.local
+.env.production
+
+# OS
+.DS_Store
+Thumbs.db
