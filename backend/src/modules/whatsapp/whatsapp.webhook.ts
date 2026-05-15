@@ -12,6 +12,7 @@ import {
 } from './whatsapp.types';
 import { runAutomationRules } from '../automation/automation.engine';
 import { syncContactToHubSpot } from '../hubspot/hubspot.service';
+import { triggerBus } from '../workflow/workflow.triggers';
 
 export function verifyWebhook(req: Request, res: Response) {
   const mode = req.query['hub.mode'];
@@ -146,6 +147,18 @@ async function handleIncomingMessage(
     message: saved,
     contact: { phone: contactPhone, name: contactName },
   }).catch((err) => logger.error('Automation run failed', { err: String(err) }));
+
+  triggerBus.dispatch('whatsapp.message.inbound', {
+    organizationId: account.organizationId,
+    conversationId: conversation.id,
+    contactPhone,
+    contactName,
+    hubspotContactId: conversation.hubspotContactId ?? undefined,
+    messageId: saved.id,
+    messageContent: saved.content,
+    messageType: saved.type,
+    whatsappMsgId: saved.whatsappMsgId ?? undefined,
+  });
 }
 
 async function handleStatusUpdate(status: WAStatusUpdate) {

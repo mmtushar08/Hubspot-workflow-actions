@@ -24,6 +24,7 @@ model Organization {
   tags               Tag[]
   webhookLogs        WebhookLog[]
   contactMappings    ContactMapping[]
+  workflows          Workflow[]
 
   @@map("organizations")
 }
@@ -327,4 +328,109 @@ model WebhookLog {
   @@index([organizationId, source])
   @@index([processedAt(sort: Desc)])
   @@map("webhook_logs")
+}
+
+// ─── Workflow engine ──────────────────────────────────────────────────────────
+
+model Workflow {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  isActive       Boolean  @default(true)
+  version        Int      @default(1)
+  trigger        Json     // TriggerConfig — type + filter rules
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps        WorkflowStep[]
+  executions   WorkflowExecution[]
+
+  @@index([organizationId, isActive])
+  @@map("workflows")
+}
+
+model WorkflowStep {
+  id           String           @id @default(cuid())
+  workflowId   String
+  key          String           // unique within workflow, e.g. "start", "check_hours"
+  type         WorkflowStepType
+  config       Json             // step-specific configuration
+  nextStepKey  String?          // default next step (used by action steps)
+  branches     Json?            // ConditionBranch[] — for CONDITION steps
+  position     Int              @default(0)
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@unique([workflowId, key])
+  @@index([workflowId, position])
+  @@map("workflow_steps")
+}
+
+enum WorkflowStepType {
+  CONDITION
+  ACTION_SEND_MESSAGE
+  ACTION_UPDATE_CONTACT
+  ACTION_ASSIGN_CONVERSATION
+  ACTION_ADD_TAG
+  ACTION_WEBHOOK
+  ACTION_WAIT
+  END
+}
+
+model WorkflowExecution {
+  id             String                  @id @default(cuid())
+  workflowId     String
+  organizationId String
+  status         WorkflowExecutionStatus @default(RUNNING)
+  triggerType    String
+  triggerPayload Json
+  context        Json                    @default("{}")
+  contactPhone   String?
+  conversationId String?
+  currentStepKey String?
+  startedAt      DateTime                @default(now())
+  completedAt    DateTime?
+  errorMessage   String?
+
+  workflow   Workflow               @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  stepLogs   WorkflowExecutionStep[]
+
+  @@index([workflowId, status])
+  @@index([organizationId, startedAt(sort: Desc)])
+  @@index([contactPhone])
+  @@map("workflow_executions")
+}
+
+model WorkflowExecutionStep {
+  id           String    @id @default(cuid())
+  executionId  String
+  stepKey      String
+  stepType     String
+  status       StepStatus
+  input        Json?
+  output       Json?
+  errorMessage String?
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  execution WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([executionId, startedAt])
+  @@map("workflow_execution_steps")
+}
+
+enum WorkflowExecutionStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum StepStatus {
+  STARTED
+  COMPLETED
+  FAILED
+  SKIPPED
 }
