@@ -128,7 +128,7 @@ export async function sendTemplateMessage(
       content: `[Template: ${templateName}]`,
       status: 'PENDING',
       sentByUserId: userId,
-      metadata: { templateName, language, components },
+      metadata: { templateName, language, components } as object,
     },
   });
 

@@ -16,8 +16,10 @@ interface ContactCardProps {
 }
 
 export function ContactCard({ contactPhone, contactName, hubspotContactId }: ContactCardProps) {
-  const { data: hsContact, isLoading: loadingContact } = useHubSpotContact(hubspotContactId);
-  const { data: deals = [], isLoading: loadingDeals } = useHubSpotDeals(hubspotContactId);
+  type HsContact = { properties?: Record<string, string | undefined> };
+  type HsDeal = { id: string; properties: Record<string, string> };
+  const { data: hsContact, isLoading: loadingContact } = useHubSpotContact(hubspotContactId) as { data: HsContact | undefined; isLoading: boolean };
+  const { data: deals = [], isLoading: loadingDeals } = useHubSpotDeals(hubspotContactId) as { data: HsDeal[]; isLoading: boolean };
 
   const { mutate: syncContact, isPending: syncing } = useMutation({
     mutationFn: () => contactsApi.syncHubSpot(contactPhone),
@@ -107,7 +109,7 @@ export function ContactCard({ contactPhone, contactName, hubspotContactId }: Con
             <p className="text-xs text-gray-400">No deals</p>
           ) : (
             <div className="space-y-2">
-              {(deals as Array<{ id: string; properties: Record<string, string> }>).map((deal) => (
+              {deals.map((deal) => (
                 <div
                   key={deal.id}
                   className="p-3 bg-gray-50 rounded-lg border border-gray-100"

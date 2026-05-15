@@ -34,10 +34,10 @@ export async function runAutomationRules(
   });
 
   for (const rule of rules) {
-    const conditions = rule.conditions as Condition[];
+    const conditions = (rule.conditions as unknown) as Condition[];
     if (!evaluateConditions(conditions, payload)) continue;
 
-    const actions = rule.actions as Action[];
+    const actions = (rule.actions as unknown) as Action[];
     let status: 'SUCCESS' | 'FAILED' | 'SKIPPED' = 'SUCCESS';
     let errorMessage: string | undefined;
     const result: unknown[] = [];
