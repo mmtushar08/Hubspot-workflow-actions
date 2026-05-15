@@ -1,11 +1,11 @@
 import { prisma } from '../../lib/prisma';
-import { TemplateCategory } from '@prisma/client';
+import { TemplateCategory, TemplateStatus } from '@prisma/client';
 
 export async function listTemplates(organizationId: string, status?: string) {
-  return prisma.messageTemplate.findMany({
+  return prisma.template.findMany({
     where: {
       organizationId,
-      ...(status && { status: status as never }),
+      ...(status && { status: status as TemplateStatus }),
     },
     orderBy: { createdAt: 'desc' },
   });
@@ -21,7 +21,7 @@ export async function createTemplate(
     previewText?: string;
   },
 ) {
-  return prisma.messageTemplate.create({
+  return prisma.template.create({
     data: {
       organizationId,
       name: data.name,
@@ -37,19 +37,28 @@ export async function createTemplate(
 export async function updateTemplate(
   id: string,
   organizationId: string,
-  data: { components?: unknown[]; previewText?: string; waTemplateId?: string; status?: string },
+  data: {
+    components?: unknown[];
+    previewText?: string;
+    waTemplateId?: string;
+    status?: string;
+    rejectionReason?: string;
+    variableCount?: number;
+  },
 ) {
-  return prisma.messageTemplate.updateMany({
+  return prisma.template.updateMany({
     where: { id, organizationId },
     data: {
       ...(data.components && { components: data.components as never }),
       ...(data.previewText !== undefined && { previewText: data.previewText }),
       ...(data.waTemplateId && { waTemplateId: data.waTemplateId }),
-      ...(data.status && { status: data.status as never }),
+      ...(data.status && { status: data.status as TemplateStatus }),
+      ...(data.rejectionReason !== undefined && { rejectionReason: data.rejectionReason }),
+      ...(data.variableCount !== undefined && { variableCount: data.variableCount }),
     },
   });
 }
 
 export async function deleteTemplate(id: string, organizationId: string) {
-  return prisma.messageTemplate.deleteMany({ where: { id, organizationId } });
+  return prisma.template.deleteMany({ where: { id, organizationId } });
 }
