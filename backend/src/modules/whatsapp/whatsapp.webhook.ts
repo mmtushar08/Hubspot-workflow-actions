@@ -14,6 +14,8 @@ import { runAutomationRules } from '../automation/automation.engine';
 import { syncContactToHubSpot } from '../hubspot/hubspot.service';
 import { triggerBus } from '../workflow/workflow.triggers';
 
+// ─── Verification ─────────────────────────────────────────────────────────────
+
 export function verifyWebhook(req: Request, res: Response) {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
@@ -25,6 +27,8 @@ export function verifyWebhook(req: Request, res: Response) {
     res.status(403).json({ error: 'Forbidden' });
   }
 }
+
+// ─── Signature validation ─────────────────────────────────────────────────────
 
 export function validateWebhookSignature(req: Request): boolean {
   const signature = req.headers['x-hub-signature-256'] as string;
@@ -41,15 +45,14 @@ export function validateWebhookSignature(req: Request): boolean {
   return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
 }
 
-export async function handleWebhookEvent(req: Request, res: Response) {
-  if (!validateWebhookSignature(req)) {
-    res.status(401).json({ error: 'Invalid signature' });
-    return;
-  }
+// ─── Payload processor (pure business logic, no HTTP) ─────────────────────────
+//
+// Exported so the controller layer can call it after handling HTTP concerns
+// (signature check + 200 ACK) independently.
 
-  res.status(200).json({ status: 'ok' });
-
-  const body = req.body as { object: string; entry: WAWebhookEntry[] };
+export async function processWebhookPayload(
+  body: { object: string; entry: WAWebhookEntry[] },
+): Promise<void> {
   if (body.object !== 'whatsapp_business_account') return;
 
   for (const entry of body.entry) {
@@ -94,6 +97,24 @@ export async function handleWebhookEvent(req: Request, res: Response) {
   }
 }
 
+// ─── Legacy express handler (kept for backwards compatibility) ─────────────────
+
+export async function handleWebhookEvent(req: Request, res: Response) {
+  if (!validateWebhookSignature(req)) {
+    res.status(401).json({ error: 'Invalid signature' });
+    return;
+  }
+
+  res.status(200).json({ status: 'ok' });
+
+  const body = req.body as { object: string; entry: WAWebhookEntry[] };
+  await processWebhookPayload(body).catch((err) =>
+    logger.error('WhatsApp webhook processing error', { err: String(err) }),
+  );
+}
+
+// ─── Incoming message handler ─────────────────────────────────────────────────
+
 async function handleIncomingMessage(
   account: { id: string; organizationId: string },
   message: WAIncomingMessage,
@@ -136,7 +157,9 @@ async function handleIncomingMessage(
   });
 
   emitToConversation(conversation.id, 'message:new', { conversationId: conversation.id, message: saved });
-  emitToOrg(account.organizationId, 'conversation:updated', { conversation: { ...conversation, unreadCount: conversation.unreadCount + 1 } });
+  emitToOrg(account.organizationId, 'conversation:updated', {
+    conversation: { ...conversation, unreadCount: conversation.unreadCount + 1 },
+  });
 
   syncContactToHubSpot(account.organizationId, contactPhone, contactName).catch((err) =>
     logger.error('HubSpot sync failed', { err: String(err) }),
@@ -160,6 +183,8 @@ async function handleIncomingMessage(
     whatsappMsgId: saved.whatsappMsgId ?? undefined,
   });
 }
+
+// ─── Status update handler ────────────────────────────────────────────────────
 
 async function handleStatusUpdate(status: WAStatusUpdate) {
   if (!status.id) return;
@@ -187,6 +212,8 @@ async function handleStatusUpdate(status: WAStatusUpdate) {
   }
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
 function extractContent(message: WAIncomingMessage): string {
   if (message.text?.body) return message.text.body;
   if (message.image?.caption) return message.image.caption;
@@ -199,15 +226,9 @@ function extractContent(message: WAIncomingMessage): string {
 
 function mapMessageType(type: string): 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | 'LOCATION' | 'STICKER' | 'REACTION' | 'INTERACTIVE' {
   const map: Record<string, 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | 'LOCATION' | 'STICKER' | 'REACTION' | 'INTERACTIVE'> = {
-    text: 'TEXT',
-    image: 'IMAGE',
-    video: 'VIDEO',
-    audio: 'AUDIO',
-    document: 'DOCUMENT',
-    location: 'LOCATION',
-    sticker: 'STICKER',
-    reaction: 'REACTION',
-    interactive: 'INTERACTIVE',
+    text: 'TEXT', image: 'IMAGE', video: 'VIDEO', audio: 'AUDIO',
+    document: 'DOCUMENT', location: 'LOCATION', sticker: 'STICKER',
+    reaction: 'REACTION', interactive: 'INTERACTIVE',
   };
   return map[type] ?? 'TEXT';
 }
