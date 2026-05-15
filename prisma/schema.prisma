@@ -1,0 +1,307 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  plan      Plan     @default(STARTER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users              User[]
+  whatsappAccounts   WhatsAppAccount[]
+  hubspotConnections HubSpotConnection[]
+  conversations      Conversation[]
+  messageTemplates   MessageTemplate[]
+  automationRules    AutomationRule[]
+  tags               Tag[]
+  webhookLogs        WebhookLog[]
+
+  @@map("organizations")
+}
+
+enum Plan {
+  STARTER
+  GROWTH
+  ENTERPRISE
+}
+
+model User {
+  id             String   @id @default(cuid())
+  organizationId String
+  email          String
+  name           String
+  role           UserRole @default(AGENT)
+  avatarUrl      String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization          Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedConversations Conversation[] @relation("AssignedAgent")
+  messages              Message[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+  @@map("users")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+model WhatsAppAccount {
+  id             String          @id @default(cuid())
+  organizationId String
+  phoneNumberId  String          @unique
+  wabaId         String
+  phoneNumber    String
+  displayName    String
+  accessToken    String
+  webhookSecret  String
+  status         WAAccountStatus @default(ACTIVE)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@index([organizationId])
+  @@map("whatsapp_accounts")
+}
+
+enum WAAccountStatus {
+  ACTIVE
+  INACTIVE
+  DISCONNECTED
+}
+
+model HubSpotConnection {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  portalId       String
+  accessToken    String
+  refreshToken   String
+  expiresAt      DateTime
+  scopes         String[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("hubspot_connections")
+}
+
+model Conversation {
+  id                String             @id @default(cuid())
+  organizationId    String
+  whatsappAccountId String
+  contactPhone      String
+  contactName       String?
+  hubspotContactId  String?
+  hubspotDealId     String?
+  status            ConversationStatus @default(OPEN)
+  assignedUserId    String?
+  lastMessageAt     DateTime?
+  unreadCount       Int                @default(0)
+  metadata          Json               @default("{}")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  whatsappAccount WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id])
+  assignedUser    User?           @relation("AssignedAgent", fields: [assignedUserId], references: [id])
+  messages        Message[]
+  tags            ConversationTag[]
+
+  @@unique([whatsappAccountId, contactPhone])
+  @@index([organizationId, status])
+  @@index([organizationId, lastMessageAt(sort: Desc)])
+  @@index([hubspotContactId])
+  @@map("conversations")
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+  PENDING
+  SPAM
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  conversationId String
+  whatsappMsgId  String?       @unique
+  direction      Direction
+  type           MessageType   @default(TEXT)
+  content        String
+  mediaUrl       String?
+  mediaType      String?
+  status         MessageStatus @default(SENT)
+  sentByUserId   String?
+  errorCode      String?
+  metadata       Json          @default("{}")
+  sentAt         DateTime      @default(now())
+  deliveredAt    DateTime?
+  readAt         DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sentByUser   User?        @relation(fields: [sentByUserId], references: [id])
+
+  @@index([conversationId, sentAt])
+  @@index([whatsappMsgId])
+  @@map("messages")
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  TEMPLATE
+  INTERACTIVE
+  LOCATION
+  STICKER
+  REACTION
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model MessageTemplate {
+  id             String           @id @default(cuid())
+  organizationId String
+  name           String
+  language       String           @default("en_US")
+  category       TemplateCategory
+  status         TemplateStatus   @default(PENDING)
+  components     Json
+  waTemplateId   String?
+  previewText    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name, language])
+  @@index([organizationId])
+  @@map("message_templates")
+}
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AutomationRule {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  trigger        Json
+  conditions     Json     @default("[]")
+  actions        Json
+  isActive       Boolean  @default(true)
+  priority       Int      @default(0)
+  executionCount Int      @default(0)
+  lastExecutedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  executions   AutomationExecution[]
+
+  @@index([organizationId, isActive])
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id             String          @id @default(cuid())
+  ruleId         String
+  conversationId String?
+  status         ExecutionStatus
+  triggerPayload Json
+  result         Json?
+  errorMessage   String?
+  executedAt     DateTime        @default(now())
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, executedAt])
+  @@map("automation_executions")
+}
+
+enum ExecutionStatus {
+  SUCCESS
+  FAILED
+  SKIPPED
+}
+
+model Tag {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  color          String   @default("#6366f1")
+  createdAt      DateTime @default(now())
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations ConversationTag[]
+
+  @@unique([organizationId, name])
+  @@map("tags")
+}
+
+model ConversationTag {
+  conversationId String
+  tagId          String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tag          Tag          @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, tagId])
+  @@map("conversation_tags")
+}
+
+model WebhookLog {
+  id             String   @id @default(cuid())
+  organizationId String?
+  source         String
+  event          String
+  payload        Json
+  statusCode     Int      @default(200)
+  processedAt    DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, source])
+  @@index([processedAt(sort: Desc)])
+  @@map("webhook_logs")
+}
