@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Inbox,
   MessageSquare,
   Users,
   FileText,
@@ -15,8 +16,9 @@ import { cn } from '../../lib/utils';
 import { useAppStore } from '../../stores/app.store';
 
 const NAV_ITEMS = [
-  { href: '/conversations', icon: MessageSquare, label: 'Conversations' },
-  { href: '/contacts',      icon: Users,          label: 'Contacts' },
+  { href: '/inbox',         icon: Inbox,           label: 'Inbox' },
+  { href: '/conversations', icon: MessageSquare,   label: 'Conversations' },
+  { href: '/contacts',      icon: Users,           label: 'Contacts' },
   { href: '/templates',     icon: FileText,        label: 'Templates' },
   { href: '/automation',    icon: Zap,             label: 'Automation' },
   { href: '/settings',      icon: Settings,        label: 'Settings' },

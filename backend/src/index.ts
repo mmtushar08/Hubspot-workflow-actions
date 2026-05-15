@@ -12,6 +12,7 @@ import { templatesRouter } from './modules/templates/templates.router';
 import { automationRouter } from './modules/automation/automation.router';
 import { hubspotRouter } from './modules/hubspot/hubspot.router';
 import { contactsRouter } from './modules/contacts/contacts.router';
+import { inboxRouter } from './modules/inbox/inbox.router';
 
 const app = express();
 const httpServer = createServer(app);
@@ -48,6 +49,7 @@ app.use('/api/templates', templatesRouter);
 app.use('/api/automation', automationRouter);
 app.use('/api/hubspot', hubspotRouter);
 app.use('/api/contacts', contactsRouter);
+app.use('/api/inbox', inboxRouter);
 
 // Legacy routes (kept for backwards compat)
 export { oauthRouter } from './routes/oauth';
